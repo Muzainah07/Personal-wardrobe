@@ -1,5 +1,5 @@
 import { clean } from '../utils/format';
-import { unwrap } from '../utils/errors';
+import { AppError, toFriendlyError, unwrap } from '../utils/errors';
 import { attachSignedUrls, removeFiles } from './itemImages';
 import { getSupabase } from './supabase';
 
@@ -27,6 +27,7 @@ export function mapItemRow(row) {
     imageId: primary?.id ?? null,
     imagePath: primary?.storage_path ?? null,
     imageUrl: null,
+    imageError: null,
   };
 }
 
@@ -110,9 +111,19 @@ export async function deleteItem(itemId) {
       'Could not delete the item.',
     ) || [];
 
-  unwrap(
-    await supabase.from('wardrobe_items').delete().eq('id', itemId),
-    'Could not delete the item.',
-  );
   await removeFiles(images.map((image) => image.storage_path));
+  try {
+    unwrap(
+      await supabase.from('wardrobe_items').delete().eq('id', itemId),
+      'Could not delete the item.',
+    );
+  } catch (error) {
+    if (images.length > 0) {
+      throw new AppError(
+        `The photo was removed, but the item could not be deleted. ${toFriendlyError(error, 'Please try again.')}`,
+        { cause: error, code: 'ITEM_DELETE_AFTER_PHOTO_REMOVAL_FAILED' },
+      );
+    }
+    throw error;
+  }
 }

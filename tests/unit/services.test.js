@@ -41,8 +41,13 @@ function fakeClient(results = {}) {
     storage: {
       from: () => ({
         upload: async (path, body, opts) => { storage.uploads.push({ path, opts }); return { data: { path }, error: results.uploadError || null }; },
-        remove: async (paths) => { storage.removed.push(...paths); return { data: [], error: null }; },
-        createSignedUrls: async (paths) => { storage.signed.push(paths); return { data: paths.map((p) => ({ path: p, signedUrl: `https://signed/${p}` })), error: null }; },
+        remove: async (paths) => { storage.removed.push(...paths); return { data: [], error: results.removeError || null }; },
+        createSignedUrls: async (paths) => {
+          storage.signed.push(paths);
+          if (results.signedUrlError) return { data: null, error: results.signedUrlError };
+          if (results.signedUrlRows) return { data: results.signedUrlRows, error: null };
+          return { data: paths.map((p) => ({ path: p, signedUrl: `https://signed/${p}` })), error: null };
+        },
       }),
     },
   };
@@ -114,6 +119,16 @@ describe('wardrobe service', () => {
     expect(f.storage.removed).toEqual(['u1/i1/a.jpg']);
   });
 
+  test('deleteItem keeps the item when storage removal fails', async () => {
+    const f = fakeClient({
+      item_images: [{ data: [{ storage_path: 'u1/i1/a.jpg' }], error: null }],
+      removeError: { message: 'storage unavailable' },
+    });
+    getSupabase.mockReturnValue(f.client);
+    await expect(wardrobe.deleteItem('i1')).rejects.toThrow(/storage unavailable/);
+    expect(f.calls.some((c) => c.table === 'wardrobe_items' && c.name === 'delete')).toBe(false);
+  });
+
   test('database errors become friendly AppErrors', async () => {
     const f = fakeClient({ wardrobe_items: [{ data: null, error: { code: '42501', message: 'new row violates row-level security policy' } }] });
     getSupabase.mockReturnValue(f.client);
@@ -122,6 +137,8 @@ describe('wardrobe service', () => {
 });
 
 describe('image service', () => {
+  beforeEach(() => images.clearImageCache());
+
   test('image paths start with the user id and item id', () => {
     const p = images.buildImagePath('user-1', 'item-9', 'jpg');
     expect(p.startsWith('user-1/item-9/')).toBe(true);
@@ -152,8 +169,48 @@ describe('image service', () => {
     expect(f.storage.removed.length).toBe(1);
   });
 
+  test('upload failure is surfaced and the possible partial upload is cleaned up', async () => {
+    const f = fakeClient({
+      item_images: [{ data: null, error: null }],
+      uploadError: { message: 'storage unavailable' },
+    });
+    getSupabase.mockReturnValue(f.client);
+    await expect(images.setItemImage({
+      userId: 'u1',
+      itemId: 'i1',
+      image: { arrayBuffer: new ArrayBuffer(1), contentType: 'image/jpeg' },
+    })).rejects.toThrow(/storage unavailable/);
+    expect(f.storage.uploads).toHaveLength(1);
+    expect(f.storage.removed).toHaveLength(1);
+    expect(f.calls.some((c) => c.table === 'item_images' && c.name === 'insert')).toBe(false);
+  });
+
+  test('storage deletion response errors are surfaced', async () => {
+    const f = fakeClient({ removeError: { message: 'storage unavailable' } });
+    getSupabase.mockReturnValue(f.client);
+    await expect(images.removeFiles(['u1/i1/a.jpg'])).rejects.toThrow(/storage unavailable/);
+    expect(f.storage.removed).toEqual(['u1/i1/a.jpg']);
+  });
+
+  test('image retrieval failures are attached to the item instead of being hidden', async () => {
+    const f = fakeClient({ signedUrlError: { message: 'network request failed' } });
+    getSupabase.mockReturnValue(f.client);
+    const [item] = await images.attachSignedUrls([{ id: 'i1', imagePath: 'u1/i1/a.jpg' }]);
+    expect(item.imageUrl).toBeNull();
+    expect(item.imageError).toMatch(/internet connection/);
+  });
+
+  test('per-image signed URL errors are surfaced', async () => {
+    const f = fakeClient({
+      signedUrlRows: [{ path: 'u1/i1/a.jpg', signedUrl: null, error: { message: 'permission denied' } }],
+    });
+    getSupabase.mockReturnValue(f.client);
+    const [item] = await images.attachSignedUrls([{ id: 'i1', imagePath: 'u1/i1/a.jpg' }]);
+    expect(item.imageUrl).toBeNull();
+    expect(item.imageError).toMatch(/permission denied/);
+  });
+
   test('signed urls are cached', async () => {
-    images.clearImageCache();
     const f = fakeClient();
     getSupabase.mockReturnValue(f.client);
     await images.getSignedUrls(['p1']);

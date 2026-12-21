@@ -17,14 +17,23 @@ const AuthContext = createContext(null);
  * status:
  *  'unconfigured'     .env is missing / still has placeholders
  *  'loading'          restoring the saved session or loading the profile
+ *  'sessionError'     the saved session could not be restored
  *  'signedOut'        show login / register
  *  'error'            signed in but the profile could not be loaded
  *  'needsOnboarding'  first run: ask for name + style preferences
  *  'ready'            show the app
  */
+export async function restoreSession(auth) {
+  const { data, error } = await auth.getSession();
+  if (error) throw error;
+  return data?.session ?? null;
+}
+
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [initializing, setInitializing] = useState(isSupabaseConfigured);
+  const [sessionRestoreError, setSessionRestoreError] = useState(null);
+  const [sessionRestoreAttempt, setSessionRestoreAttempt] = useState(0);
   const [profile, setProfile] = useState(null);
   const [preferences, setPreferences] = useState(null);
   const [profileState, setProfileState] = useState('idle'); // idle | loading | ready | error
@@ -38,31 +47,39 @@ export function AuthProvider({ children }) {
     if (!isSupabaseConfigured) return undefined;
     const supabase = getSupabase();
     let active = true;
-
-    supabase.auth
-      .getSession()
-      .then(({ data }) => {
-        if (!active) return;
-        setSession(data.session ?? null);
-        setInitializing(false);
-      })
-      .catch(() => {
-        if (!active) return;
-        setSession(null);
-        setInitializing(false);
-      });
+    let sessionFromAuthEvent = false;
 
     // Keep this callback synchronous: never await Supabase calls inside it.
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (_event === 'INITIAL_SESSION' && !nextSession) return;
+      sessionFromAuthEvent = true;
       setSession(nextSession ?? null);
+      setSessionRestoreError(null);
       setInitializing(false);
     });
+
+    const restore = async () => {
+      try {
+        const restoredSession = await restoreSession(supabase.auth);
+        if (!active || sessionFromAuthEvent) return;
+        setSession(restoredSession);
+        setSessionRestoreError(null);
+        setInitializing(false);
+      } catch (error) {
+        if (!active || sessionFromAuthEvent) return;
+        setSessionRestoreError(
+          toFriendlyError(error, 'Could not restore your saved session. Check your connection and try again.'),
+        );
+        setInitializing(false);
+      }
+    };
+    restore();
 
     return () => {
       active = false;
       subscription.subscription.unsubscribe();
     };
-  }, []);
+  }, [sessionRestoreAttempt]);
 
   // 2) load profile + preferences whenever the signed-in user changes
   useEffect(() => {
@@ -98,6 +115,7 @@ export function AuthProvider({ children }) {
   let status;
   if (!isSupabaseConfigured) status = 'unconfigured';
   else if (initializing) status = 'loading';
+  else if (sessionRestoreError) status = 'sessionError';
   else if (!session) status = 'signedOut';
   else if (profileState === 'error') status = 'error';
   else if (profileState !== 'ready') status = 'loading';
@@ -137,6 +155,11 @@ export function AuthProvider({ children }) {
   }, []);
 
   const retryProfile = useCallback(() => setReloadCounter((n) => n + 1), []);
+  const retrySessionRestore = useCallback(() => {
+    setSessionRestoreError(null);
+    setInitializing(true);
+    setSessionRestoreAttempt((attempt) => attempt + 1);
+  }, []);
 
   const updateProfile = useCallback(
     async (patch) => {
@@ -183,10 +206,12 @@ export function AuthProvider({ children }) {
       profile,
       preferences,
       profileError,
+      sessionRestoreError,
       signIn,
       signUp,
       signOut,
       retryProfile,
+      retrySessionRestore,
       updateProfile,
       updatePreferences,
       completeOnboarding,
@@ -198,10 +223,12 @@ export function AuthProvider({ children }) {
       profile,
       preferences,
       profileError,
+      sessionRestoreError,
       signIn,
       signUp,
       signOut,
       retryProfile,
+      retrySessionRestore,
       updateProfile,
       updatePreferences,
       completeOnboarding,
