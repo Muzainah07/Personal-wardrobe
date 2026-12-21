@@ -6,6 +6,7 @@ import {
   Banner,
   EmptyState,
   LoadingIndicator,
+  OutfitCollage,
   ScreenContainer,
   ScreenHeader,
   SecondaryButton,
@@ -83,11 +84,14 @@ export default function OutfitDetailScreen() {
 
     body = (
       <View style={styles.body}>
-        <View style={styles.titleBlock}>
-          <Text style={styles.name}>{outfit.name}</Text>
-          <Text style={styles.meta}>
-            {pluralize(outfitItems.length, 'item')} · Saved {formatDate(outfit.createdAt)}
-          </Text>
+        <View style={styles.hero}>
+          <OutfitCollage items={outfitItems} style={styles.heroCollage} />
+          <View style={styles.titleBlock}>
+            <Text style={styles.name}>{outfit.name}</Text>
+            <Text style={styles.meta}>
+              {pluralize(outfitItems.length, 'item')} · Saved {formatDate(outfit.createdAt)}
+            </Text>
+          </View>
         </View>
 
         {outfit.notes ? (
@@ -106,6 +110,7 @@ export default function OutfitDetailScreen() {
                 category={item.categoryName}
                 subtitle={item.color || undefined}
                 imageSource={item.imageUrl ? { uri: item.imageUrl } : undefined}
+                imageError={item.imageError}
                 colorHex={getColorHex(item.color)}
                 isFavorite={item.isFavorite}
                 muted={item.isArchived}
@@ -150,7 +155,18 @@ export default function OutfitDetailScreen() {
 const styles = StyleSheet.create({
   content: { gap: spacing.lg, paddingBottom: spacing.xxl },
   body: { gap: spacing.lg },
-  titleBlock: { gap: spacing.xxs },
+  hero: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.lg,
+    backgroundColor: colors.surface,
+    borderRadius: componentRadii.cardLarge,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.md,
+  },
+  heroCollage: { width: 112 },
+  titleBlock: { flex: 1, gap: spacing.xs },
   name: { ...textStyles.h1, color: colors.primary },
   meta: { ...textStyles.bodySmall, color: colors.textSecondary },
   notes: { backgroundColor: colors.surfaceMuted, borderRadius: 12, padding: spacing.md },

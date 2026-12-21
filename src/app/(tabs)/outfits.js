@@ -14,8 +14,8 @@ import { useAuth } from '../../features/auth/AuthContext';
 import { useScreenData } from '../../hooks/useScreenData';
 import { listOutfits } from '../../services/outfits';
 import { listItems } from '../../services/wardrobe';
-import { colors, componentRadii, shadows, spacing, textStyles } from '../../theme';
-import { pluralize } from '../../utils/format';
+import { colors, componentRadii, radii, shadows, spacing, textStyles } from '../../theme';
+import { formatDate, pluralize } from '../../utils/format';
 
 export default function OutfitsScreen() {
   const router = useRouter();
@@ -72,10 +72,18 @@ export default function OutfitsScreen() {
             >
               <OutfitCollage items={outfitItems} style={styles.collage} />
               <View style={styles.cardText}>
+                <View style={styles.savedLabel}>
+                  <Ionicons name="sparkles-outline" size={13} color={colors.accentDark} />
+                  <Text style={styles.savedLabelText}>SAVED LOOK</Text>
+                </View>
                 <Text numberOfLines={1} style={styles.cardTitle}>
                   {outfit.name}
                 </Text>
                 <Text style={styles.cardMeta}>{pluralize(outfitItems.length, 'item')}</Text>
+                <Text numberOfLines={1} style={styles.cardSubtitle}>
+                  {outfitItems.map((item) => item.name).join(' · ') || 'Items no longer in closet'}
+                </Text>
+                <Text style={styles.cardDate}>{formatDate(outfit.createdAt)}</Text>
               </View>
               <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
             </Pressable>
@@ -134,8 +142,12 @@ const styles = StyleSheet.create({
     padding: spacing.md,
   },
   pressed: { opacity: 0.9 },
-  collage: { width: 76 },
+  collage: { width: 92, borderRadius: radii.md },
   cardText: { flex: 1, gap: spacing.xxs },
+  savedLabel: { flexDirection: 'row', alignItems: 'center', gap: spacing.xxs },
+  savedLabelText: { ...textStyles.overline, color: colors.accentDark, fontSize: 10 },
   cardTitle: { ...textStyles.title, color: colors.text },
   cardMeta: { ...textStyles.caption, color: colors.textSecondary },
+  cardSubtitle: { ...textStyles.caption, color: colors.textMuted },
+  cardDate: { ...textStyles.caption, color: colors.textMuted, fontSize: 11 },
 });

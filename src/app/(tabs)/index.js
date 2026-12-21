@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   Banner,
   EmptyState,
@@ -20,7 +20,7 @@ import { useSuggestions } from '../../features/recommendations/useSuggestions';
 import { useScreenData } from '../../hooks/useScreenData';
 import { listOutfits } from '../../services/outfits';
 import { listItems } from '../../services/wardrobe';
-import { colors, componentRadii, radii, shadows, spacing, textStyles } from '../../theme';
+import { colors, componentRadii, shadows, spacing, textStyles } from '../../theme';
 import { buildDashboardStats } from '../../utils/dashboard';
 import { pluralize } from '../../utils/format';
 
@@ -33,6 +33,7 @@ function ItemStrip({ items, onOpen }) {
             title={item.name}
             category={item.categoryName}
             imageSource={item.imageUrl ? { uri: item.imageUrl } : undefined}
+            imageError={item.imageError}
             colorHex={getColorHex(item.color)}
             isFavorite={item.isFavorite}
             onPress={() => onOpen(item.id)}
@@ -40,6 +41,23 @@ function ItemStrip({ items, onOpen }) {
         </View>
       ))}
     </ScrollView>
+  );
+}
+
+function QuickAction({ icon, label, onPress, tint }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.quickAction, pressed && styles.quickActionPressed]}
+    >
+      <View style={[styles.quickIcon, { backgroundColor: tint }]}>
+        <Ionicons name={icon} size={20} color={colors.primary} />
+      </View>
+      <Text style={styles.quickLabel}>{label}</Text>
+      <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+    </Pressable>
   );
 }
 
@@ -214,20 +232,79 @@ export default function HomeScreen() {
 
   return (
     <ScreenContainer scrollable contentContainerStyle={styles.content}>
-      <View style={styles.header}>
-        <Text style={styles.overline}>Personal Wardrobe</Text>
-        <Text style={styles.title}>{greeting}</Text>
+      <View style={[styles.welcomeCard, shadows.sm]}>
+        <View style={styles.welcomeCopy}>
+          <Text style={styles.welcomeOverline}>PERSONAL WARDROBE</Text>
+          <Text style={styles.welcomeTitle}>{greeting}</Text>
+          <Text style={styles.welcomeSubtitle}>A little inspiration for what to wear today.</Text>
+        </View>
+        <View pointerEvents="none" style={styles.welcomeOrbLarge} />
+        <View pointerEvents="none" style={styles.welcomeOrbSmall} />
       </View>
       {body}
+      {!loading && !error && data?.items.length > 0 ? (
+        <View style={styles.section}>
+          <SectionHeader title="Quick actions" subtitle="Make your next wardrobe move" />
+          <View style={styles.quickActions}>
+            <QuickAction
+              icon="add-outline"
+              label="Add item"
+              tint={colors.accentSoft}
+              onPress={() => router.push('/(tabs)/add')}
+            />
+            <QuickAction
+              icon="layers-outline"
+              label="Create outfit"
+              tint={colors.secondaryLight}
+              onPress={() => router.push('/outfit/new')}
+            />
+            <QuickAction
+              icon="sparkles-outline"
+              label="Get ideas"
+              tint={colors.supportingTint}
+              onPress={() => router.push('/recommendations')}
+            />
+          </View>
+        </View>
+      ) : null}
     </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
   content: { gap: spacing.xl, paddingBottom: spacing.massive },
-  header: { gap: spacing.xxs },
-  title: { ...textStyles.h1, color: colors.primary },
-  overline: { ...textStyles.overline, color: colors.accentDark },
+  welcomeCard: {
+    minHeight: 142,
+    overflow: 'hidden',
+    justifyContent: 'center',
+    backgroundColor: colors.primary,
+    borderRadius: componentRadii.cardLarge,
+    padding: spacing.xl,
+  },
+  welcomeCopy: { gap: spacing.xs, zIndex: 1, maxWidth: '82%' },
+  welcomeOverline: { ...textStyles.overline, color: colors.secondaryLight, letterSpacing: 1.3 },
+  welcomeTitle: { ...textStyles.h1, color: colors.onPrimary },
+  welcomeSubtitle: { ...textStyles.bodySmall, color: colors.onPrimary, opacity: 0.84 },
+  welcomeOrbLarge: {
+    position: 'absolute',
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    right: -42,
+    top: -36,
+    backgroundColor: colors.primaryLight,
+    opacity: 0.55,
+  },
+  welcomeOrbSmall: {
+    position: 'absolute',
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    right: 40,
+    bottom: -48,
+    backgroundColor: colors.accent,
+    opacity: 0.8,
+  },
   statsRow: { flexDirection: 'row', gap: spacing.md },
   section: { gap: spacing.md },
   categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
@@ -244,6 +321,28 @@ const styles = StyleSheet.create({
   },
   categoryCount: { ...textStyles.title, color: colors.primary },
   categoryName: { ...textStyles.caption, color: colors.textSecondary },
+  quickActions: { gap: spacing.sm },
+  quickAction: {
+    minHeight: 62,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: componentRadii.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  quickActionPressed: { backgroundColor: colors.surfaceMuted, transform: [{ scale: 0.99 }] },
+  quickIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: componentRadii.button,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickLabel: { ...textStyles.label, color: colors.text, flex: 1 },
   strip: { gap: spacing.md, paddingRight: spacing.base },
   stripCell: { width: 140 },
   outfitCell: { width: 150, gap: spacing.xs },

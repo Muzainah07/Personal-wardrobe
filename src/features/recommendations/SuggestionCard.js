@@ -6,7 +6,7 @@ import { colors, componentRadii, shadows, spacing, textStyles } from '../../them
 /** One recommended combination, with "Save as outfit" and "Customize". */
 export function SuggestionCard({ suggestion, savedOutfitId, saving, onSave, onCustomize, onOpen, compact = false }) {
   return (
-    <View style={[styles.card, shadows.xs]}>
+    <View style={[styles.card, shadows.sm]}>
       <View style={styles.top}>
         <OutfitCollage items={suggestion.items} style={styles.collage} />
         <View style={styles.info}>
@@ -64,15 +64,15 @@ export function SuggestionCard({ suggestion, savedOutfitId, saving, onSave, onCu
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
-    borderRadius: componentRadii.card,
+    borderRadius: componentRadii.cardLarge,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: spacing.md,
-    gap: spacing.md,
+    padding: spacing.base,
+    gap: spacing.base,
   },
-  top: { flexDirection: 'row', gap: spacing.md },
-  collage: { width: 104, alignSelf: 'flex-start' },
-  info: { flex: 1, gap: spacing.xs },
+  top: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' },
+  collage: { width: 108, alignSelf: 'flex-start', borderRadius: componentRadii.card },
+  info: { flex: 1, gap: spacing.sm },
   occasion: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -70,6 +70,7 @@ export function ItemForm({ mode = 'create', item = null, onDone }) {
     setSaving(true);
     let savedId = item?.id || null;
     let imageProblem = null;
+    let imageProblemCode = null;
 
     try {
       // 1) the item itself
@@ -90,6 +91,7 @@ export function ItemForm({ mode = 'create', item = null, onDone }) {
         }
       } catch (error) {
         imageProblem = toFriendlyError(error, 'The photo could not be saved.');
+        imageProblemCode = error.code || null;
       }
     } catch (error) {
       setFormError(toFriendlyError(error, 'Could not save the item.'));
@@ -99,9 +101,14 @@ export function ItemForm({ mode = 'create', item = null, onDone }) {
 
     setSaving(false);
     if (imageProblem) {
+      const notice = imageProblemCode === 'IMAGE_CLEANUP_FAILED'
+        ? imageProblem
+        : `${imageProblem}\n\nYou can try the photo change again by editing the item.`;
       showNotice(
-        'Item saved, photo not saved',
-        `${imageProblem}\n\nYou can add the photo again by editing the item.`,
+        imageProblemCode === 'IMAGE_CLEANUP_FAILED'
+          ? 'Photo saved with a cleanup warning'
+          : 'Item saved, photo change incomplete',
+        notice,
       );
     }
 
@@ -123,6 +130,7 @@ export function ItemForm({ mode = 'create', item = null, onDone }) {
 
       <ImageField
         uri={previewUri}
+        loadError={!newImage && !imageRemoved ? item?.imageError : null}
         disabled={saving}
         onPick={(asset) => {
           setNewImage(asset);

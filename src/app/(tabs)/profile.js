@@ -3,10 +3,21 @@ import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Banner, ScreenContainer, SecondaryButton, SectionHeader } from '../../components';
+import {
+  Banner,
+  LoadingIndicator,
+  ScreenContainer,
+  SecondaryButton,
+  SectionHeader,
+  StatTile,
+} from '../../components';
 import { useAuth } from '../../features/auth/AuthContext';
+import { useScreenData } from '../../hooks/useScreenData';
+import { listOutfits } from '../../services/outfits';
+import { listItems } from '../../services/wardrobe';
 import { colors, componentRadii, radii, shadows, spacing, textStyles } from '../../theme';
 import { confirmAction } from '../../utils/confirm';
+import { buildDashboardStats } from '../../utils/dashboard';
 import { toFriendlyError } from '../../utils/errors';
 
 function initialsOf(name, email) {
@@ -18,13 +29,25 @@ function initialsOf(name, email) {
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { user, profile, preferences, signOut } = useAuth();
+  const { user, userId, profile, preferences, signOut } = useAuth();
   const [error, setError] = useState(null);
   const [signingOut, setSigningOut] = useState(false);
+  const {
+    data: wardrobeData,
+    loading: wardrobeLoading,
+    error: wardrobeError,
+    reload: reloadWardrobe,
+  } = useScreenData(async () => {
+    const [items, outfits] = await Promise.all([listItems(userId), listOutfits(userId)]);
+    return { items, outfits };
+  }, [userId]);
 
   const name = profile?.display_name || '';
   const tags = preferences?.style_tags || [];
   const favoriteColors = preferences?.favorite_colors || [];
+  const wardrobeStats = wardrobeData
+    ? buildDashboardStats(wardrobeData.items, wardrobeData.outfits)
+    : null;
 
   const rows = [
     {
@@ -70,19 +93,50 @@ export default function ProfileScreen() {
         <Text style={styles.title}>Profile</Text>
       </View>
 
-      <View style={[styles.profileCard, shadows.xs]}>
+      <View style={[styles.profileCard, shadows.sm]}>
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>{initialsOf(name, user?.email)}</Text>
         </View>
         <View style={styles.profileMeta}>
           <Text numberOfLines={1} style={styles.profileName}>
-            {name || 'Your name'}
+            {name || 'Your style, your way'}
           </Text>
           <Text numberOfLines={1} style={styles.profileCaption}>
             {user?.email}
           </Text>
         </View>
+        <Ionicons name="sparkles" size={20} color={colors.accent} />
       </View>
+
+      {wardrobeData ? (
+        <View style={styles.statsSection}>
+          <SectionHeader title="Your wardrobe" subtitle="A snapshot of what you have built" />
+          <View style={styles.statsRow}>
+            <StatTile icon="shirt-outline" label="Items" value={wardrobeStats.totalItems} />
+            <StatTile
+              icon="layers-outline"
+              label="Outfits"
+              value={wardrobeStats.outfitCount}
+              tint={colors.secondaryLight}
+            />
+            <StatTile
+              icon="heart-outline"
+              label="Favourites"
+              value={wardrobeStats.favoriteCount}
+              tint={colors.accentSoft}
+            />
+          </View>
+        </View>
+      ) : wardrobeLoading ? (
+        <LoadingIndicator message="Loading wardrobe stats..." />
+      ) : (
+        <Banner
+          type="error"
+          message={wardrobeError}
+          actionLabel={wardrobeError ? 'Retry' : undefined}
+          onAction={wardrobeError ? reloadWardrobe : undefined}
+        />
+      )}
 
       <SectionHeader title="Account" />
       <View style={[styles.listCard, shadows.xs]}>
@@ -143,17 +197,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
-    borderRadius: componentRadii.card,
-    padding: spacing.base,
+    borderRadius: componentRadii.cardLarge,
+    padding: spacing.lg,
     borderWidth: 1,
     borderColor: colors.border,
     gap: spacing.md,
   },
   avatar: {
-    width: 56,
-    height: 56,
+    width: 62,
+    height: 62,
     borderRadius: radii.pill,
-    backgroundColor: colors.secondaryLight,
+    backgroundColor: colors.primaryTint,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -161,6 +215,8 @@ const styles = StyleSheet.create({
   profileMeta: { flex: 1, gap: spacing.xxs },
   profileName: { ...textStyles.title, color: colors.text },
   profileCaption: { ...textStyles.caption, color: colors.textSecondary },
+  statsSection: { gap: spacing.md },
+  statsRow: { flexDirection: 'row', gap: spacing.sm },
   listCard: {
     backgroundColor: colors.surface,
     borderRadius: componentRadii.card,

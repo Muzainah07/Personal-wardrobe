@@ -34,6 +34,7 @@ export default function ItemDetailScreen() {
   const { data: item, loading, error, reload, setData } = useScreenData(() => getItem(String(id)), [id]);
   const [actionError, setActionError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [failedImageUrl, setFailedImageUrl] = useState(null);
 
   const toggleFavorite = async () => {
     if (!item || busy) return;
@@ -120,11 +121,22 @@ export default function ItemDetailScreen() {
     body = (
       <View style={styles.body}>
         <View style={styles.imageBox}>
-          {item.imageUrl ? (
-            <Image source={{ uri: item.imageUrl }} style={styles.image} resizeMode="cover" accessibilityLabel={item.name} />
+          {item.imageUrl && failedImageUrl !== item.imageUrl ? (
+            <Image
+              source={{ uri: item.imageUrl }}
+              style={styles.image}
+              resizeMode="cover"
+              accessibilityLabel={item.name}
+              onError={() => setFailedImageUrl(item.imageUrl)}
+            />
           ) : (
             <View style={styles.imagePlaceholder}>
               <Ionicons name="shirt-outline" size={56} color={colors.secondaryDark} />
+              {item.imageError || item.imageUrl ? (
+                <Text style={styles.imageErrorText}>
+                  {item.imageError || 'Could not display this photo. Try replacing it.'}
+                </Text>
+              ) : null}
             </View>
           )}
           {item.isArchived ? (
@@ -237,6 +249,12 @@ const styles = StyleSheet.create({
   },
   image: { width: '100%', height: '100%' },
   imagePlaceholder: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  imageErrorText: {
+    ...textStyles.caption,
+    color: colors.error,
+    textAlign: 'center',
+    paddingHorizontal: spacing.lg,
+  },
   archivedBadge: {
     position: 'absolute',
     top: spacing.md,

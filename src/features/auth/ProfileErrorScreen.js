@@ -7,8 +7,9 @@ import { useAuth } from './AuthContext';
 
 /** Shown when the person is signed in but their profile could not be loaded. */
 export function ProfileErrorScreen() {
-  const { profileError, retryProfile, signOut } = useAuth();
+  const { status, profileError, sessionRestoreError, retryProfile, retrySessionRestore, signOut } = useAuth();
   const [signOutError, setSignOutError] = useState(null);
+  const restoringSession = status === 'sessionError';
 
   const handleSignOut = async () => {
     try {
@@ -22,12 +23,15 @@ export function ProfileErrorScreen() {
     <ScreenContainer contentContainerStyle={styles.content}>
       <EmptyState
         icon="cloud-offline-outline"
-        title="Could not load your account"
-        description={profileError || 'Something went wrong. Please try again.'}
+        title={restoringSession ? 'Could not restore your session' : 'Could not load your account'}
+        description={
+          (restoringSession ? sessionRestoreError : profileError) ||
+          'Something went wrong. Please try again.'
+        }
         actionLabel="Try again"
-        onActionPress={retryProfile}
-        secondaryActionLabel="Log out"
-        onSecondaryActionPress={handleSignOut}
+        onActionPress={restoringSession ? retrySessionRestore : retryProfile}
+        secondaryActionLabel={restoringSession ? undefined : 'Log out'}
+        onSecondaryActionPress={restoringSession ? undefined : handleSignOut}
       />
       {signOutError ? <Text style={styles.error}>{signOutError}</Text> : null}
     </ScreenContainer>

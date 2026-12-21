@@ -22,7 +22,7 @@ function RootNavigator() {
 
   let overlay = null;
   if (status === 'unconfigured') overlay = <SetupRequiredScreen />;
-  else if (status === 'error') overlay = <ProfileErrorScreen />;
+  else if (status === 'error' || status === 'sessionError') overlay = <ProfileErrorScreen />;
   else if (status === 'loading') overlay = <LoadingIndicator fullScreen message="Loading your wardrobe..." />;
 
   return (

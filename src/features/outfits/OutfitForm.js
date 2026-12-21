@@ -130,6 +130,7 @@ export function OutfitForm({ mode = 'create', outfit = null, items, initialName 
                   title={byId[id].name}
                   category={byId[id].categoryName}
                   imageSource={byId[id].imageUrl ? { uri: byId[id].imageUrl } : undefined}
+                  imageError={byId[id].imageError}
                   colorHex={getColorHex(byId[id].color)}
                   selected
                   onPress={() => toggle(id)}
@@ -166,6 +167,7 @@ export function OutfitForm({ mode = 'create', outfit = null, items, initialName 
                   title={item.name}
                   category={item.categoryName}
                   imageSource={item.imageUrl ? { uri: item.imageUrl } : undefined}
+                  imageError={item.imageError}
                   colorHex={getColorHex(item.color)}
                   selected={selectedSet.has(item.id)}
                   isFavorite={item.isFavorite}

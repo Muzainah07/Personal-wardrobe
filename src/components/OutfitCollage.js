@@ -1,9 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { colors, componentRadii, spacing } from '../theme';
 
 /** 2x2 mosaic preview of the first four items of an outfit. */
 export function OutfitCollage({ items = [], style }) {
+  const [failedImages, setFailedImages] = useState({});
   const tiles = items.slice(0, 4);
   while (tiles.length < 4) tiles.push(null);
 
@@ -12,8 +14,15 @@ export function OutfitCollage({ items = [], style }) {
       {tiles.map((item, index) => (
         <View key={item ? item.id : `empty-${index}`} style={styles.tile}>
           <View style={styles.inner}>
-            {item?.imageUrl ? (
-              <Image source={{ uri: item.imageUrl }} style={styles.image} resizeMode="cover" />
+            {item?.imageUrl && !failedImages[item.imageUrl] ? (
+              <Image
+                source={{ uri: item.imageUrl }}
+                style={styles.image}
+                resizeMode="cover"
+                onError={() =>
+                  setFailedImages((current) => ({ ...current, [item.imageUrl]: true }))
+                }
+              />
             ) : item ? (
               <View style={styles.placeholder}>
                 <Ionicons name="shirt-outline" size={22} color={colors.secondaryDark} />

@@ -1,12 +1,13 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { EmptyState, LoadingIndicator, ScreenContainer, WardrobeItemCard, Banner } from '../../components';
 import { useAuth } from '../../features/auth/AuthContext';
 import { FilterBar } from '../../features/wardrobe/FilterBar';
 import { useScreenData } from '../../hooks/useScreenData';
 import { listItems } from '../../services/wardrobe';
-import { colors, spacing, textStyles } from '../../theme';
+import { colors, componentRadii, spacing, textStyles } from '../../theme';
 import { getColorHex } from '../../constants/colors';
 import {
   EMPTY_FILTERS,
@@ -20,6 +21,8 @@ import { pluralize } from '../../utils/format';
 export default function MyClosetScreen() {
   const router = useRouter();
   const { userId, preferences } = useAuth();
+  const { width } = useWindowDimensions();
+  const columns = width >= 720 ? 3 : 2;
   const defaultSort = preferences?.default_sort || 'newest';
 
   const { data, loading, refreshing, error, reload } = useScreenData(() => listItems(userId), [userId]);
@@ -41,11 +44,15 @@ export default function MyClosetScreen() {
 
   const header = (
     <View style={styles.header}>
-      <View style={styles.titleBlock}>
-        <Text style={styles.title}>My Closet</Text>
-        <Text style={styles.subtitle}>
-          {data ? `${pluralize(activeCount, 'item')} in your closet` : 'Your private wardrobe'}
-        </Text>
+      <View style={styles.titleRow}>
+        <View style={styles.titleBlock}>
+          <Text style={styles.title}>My Closet</Text>
+          <Text style={styles.subtitle}>Pieces you own, ready to style.</Text>
+        </View>
+        <View style={styles.countPill}>
+          <Ionicons name="shirt-outline" size={16} color={colors.primary} />
+          <Text style={styles.countText}>{data ? activeCount : '—'}</Text>
+        </View>
       </View>
       <Banner type="error" message={data ? error : null} actionLabel="Retry" onAction={reload} />
       <FilterBar
@@ -101,9 +108,10 @@ export default function MyClosetScreen() {
   return (
     <ScreenContainer padded={false}>
       <FlatList
+        key={`closet-grid-${columns}`}
         data={loading || (error && !data) ? [] : visible}
         keyExtractor={(item) => item.id}
-        numColumns={2}
+        numColumns={columns}
         columnWrapperStyle={styles.column}
         contentContainerStyle={styles.list}
         keyboardShouldPersistTaps="handled"
@@ -114,12 +122,13 @@ export default function MyClosetScreen() {
         ListEmptyComponent={empty}
         showsVerticalScrollIndicator={false}
         renderItem={({ item }) => (
-          <View style={styles.cell}>
+          <View style={[styles.cell, columns === 3 && styles.cellThird]}>
             <WardrobeItemCard
               title={item.name}
               category={item.categoryName}
               subtitle={[item.color, item.size].filter(Boolean).join(' · ') || undefined}
               imageSource={item.imageUrl ? { uri: item.imageUrl } : undefined}
+              imageError={item.imageError}
               colorHex={getColorHex(item.color)}
               isFavorite={item.isFavorite}
               muted={item.isArchived}
@@ -137,8 +146,22 @@ const styles = StyleSheet.create({
   list: { padding: spacing.lg, paddingBottom: spacing.massive, gap: spacing.md, flexGrow: 1 },
   header: { gap: spacing.md, marginBottom: spacing.sm },
   titleBlock: { gap: spacing.xxs },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
   title: { ...textStyles.h1, color: colors.primary },
   subtitle: { ...textStyles.bodySmall, color: colors.textSecondary },
+  countPill: {
+    minWidth: 54,
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    backgroundColor: colors.primaryTint,
+    borderRadius: componentRadii.badge,
+    paddingHorizontal: spacing.md,
+  },
+  countText: { ...textStyles.label, color: colors.primary },
   column: { gap: spacing.md },
   cell: { flex: 1, maxWidth: '50%' },
+  cellThird: { maxWidth: '33.333%' },
 });

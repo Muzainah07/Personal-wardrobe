@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
 import { colors, componentRadii, radii, shadows, spacing, textStyles } from '../theme';
 
 /**
@@ -10,6 +11,7 @@ export function WardrobeItemCard({
   category,
   subtitle,
   imageSource,
+  imageError,
   colorHex,
   badgeLabel,
   selected = false,
@@ -19,9 +21,11 @@ export function WardrobeItemCard({
   style,
   testID,
 }) {
+  const [failedImageUri, setFailedImageUri] = useState(null);
   const accessibilityLabel = [title, category, subtitle, isFavorite ? 'favourite' : null, selected ? 'selected' : null]
     .filter(Boolean)
     .join(', ');
+  const imageFailed = Boolean(imageError) || failedImageUri === imageSource?.uri;
 
   return (
     <Pressable
@@ -41,16 +45,18 @@ export function WardrobeItemCard({
       ]}
     >
       <View style={styles.media}>
-        {imageSource ? (
+        {imageSource && !imageFailed ? (
           <Image
             source={imageSource}
             style={styles.image}
             resizeMode="cover"
             accessibilityLabel={title}
+            onError={() => setFailedImageUri(imageSource.uri)}
           />
         ) : (
           <View style={styles.placeholder}>
             <Ionicons name="shirt-outline" size={32} color={colors.secondaryDark} />
+            {imageFailed ? <Text style={styles.imageErrorText}>Photo unavailable</Text> : null}
           </View>
         )}
 
@@ -147,6 +153,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.primaryTint,
+  },
+  imageErrorText: {
+    ...textStyles.caption,
+    color: colors.error,
+    textAlign: 'center',
+    paddingHorizontal: spacing.sm,
   },
   badge: {
     position: 'absolute',

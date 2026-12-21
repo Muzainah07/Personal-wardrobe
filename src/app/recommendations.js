@@ -34,8 +34,15 @@ function Content({ items, outfits }) {
   const gaps = getWardrobeGaps(items, occasion);
   const occasionPicker = (
     <View style={styles.occasionPicker}>
-      <Text style={styles.occasionTitle}>What is the occasion?</Text>
-      <Text style={styles.occasionHelp}>Choose a setting to tailor your outfit ideas.</Text>
+      <View style={styles.occasionHeading}>
+        <View style={styles.occasionIcon}>
+          <Ionicons name="calendar-outline" size={18} color={colors.primary} />
+        </View>
+        <View style={styles.occasionCopy}>
+          <Text style={styles.occasionTitle}>What is the occasion?</Text>
+          <Text style={styles.occasionHelp}>Choose a setting to tailor your outfit ideas.</Text>
+        </View>
+      </View>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -139,16 +146,25 @@ const styles = StyleSheet.create({
   content: { gap: spacing.lg, paddingBottom: spacing.xxl },
   list: { gap: spacing.md },
   occasionPicker: {
-    gap: spacing.sm,
+    gap: spacing.md,
     backgroundColor: colors.surface,
-    borderRadius: 16,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: colors.border,
-    paddingVertical: spacing.md,
-    paddingLeft: spacing.md,
+    padding: spacing.md,
   },
+  occasionHeading: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  occasionIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    backgroundColor: colors.secondaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  occasionCopy: { flex: 1, gap: spacing.xxs },
   occasionTitle: { ...textStyles.title, color: colors.text },
-  occasionHelp: { ...textStyles.caption, color: colors.textSecondary, paddingRight: spacing.md },
+  occasionHelp: { ...textStyles.caption, color: colors.textSecondary },
   occasionOptions: { gap: spacing.sm, paddingRight: spacing.md },
   explain: { ...textStyles.bodySmall, color: colors.textSecondary },
 });
