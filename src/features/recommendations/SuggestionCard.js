@@ -10,6 +10,12 @@ export function SuggestionCard({ suggestion, savedOutfitId, saving, onSave, onCu
       <View style={styles.top}>
         <OutfitCollage items={suggestion.items} style={styles.collage} />
         <View style={styles.info}>
+          {suggestion.occasionLabel ? (
+            <View style={styles.occasion}>
+              <Ionicons name="calendar-outline" size={14} color={colors.primary} />
+              <Text style={styles.occasionText}>{suggestion.occasionLabel}</Text>
+            </View>
+          ) : null}
           <Text numberOfLines={2} style={styles.name}>
             {suggestion.name}
           </Text>
@@ -67,6 +73,17 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', gap: spacing.md },
   collage: { width: 104, alignSelf: 'flex-start' },
   info: { flex: 1, gap: spacing.xs },
+  occasion: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: spacing.xs,
+    backgroundColor: colors.primaryTint,
+    borderRadius: componentRadii.badge,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xxs,
+  },
+  occasionText: { ...textStyles.caption, color: colors.primary, fontWeight: '600' },
   name: { ...textStyles.title, color: colors.text },
   reasonRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   reason: { ...textStyles.caption, color: colors.textSecondary, flex: 1 },

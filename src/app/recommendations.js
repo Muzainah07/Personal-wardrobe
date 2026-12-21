@@ -1,8 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   Banner,
+  CategoryChip,
   EmptyState,
   LoadingIndicator,
   ScreenContainer,
@@ -11,6 +13,7 @@ import {
 } from '../components';
 import { useAuth } from '../features/auth/AuthContext';
 import { getWardrobeGaps } from '../features/recommendations/engine';
+import { DEFAULT_OCCASION, getOccasionLabel, OCCASIONS } from '../features/recommendations/occasions';
 import { SuggestionCard } from '../features/recommendations/SuggestionCard';
 import { useSuggestions } from '../features/recommendations/useSuggestions';
 import { useScreenData } from '../hooks/useScreenData';
@@ -20,34 +23,62 @@ import { colors, spacing, textStyles } from '../theme';
 
 function Content({ items, outfits }) {
   const router = useRouter();
+  const [occasion, setOccasion] = useState(DEFAULT_OCCASION);
   const { suggestions, savedMap, savingKey, saveError, save, shuffle } = useSuggestions({
     items,
     outfits,
     limit: 6,
+    occasion,
   });
-  const gaps = getWardrobeGaps(items);
+  const occasionLabel = getOccasionLabel(occasion);
+  const gaps = getWardrobeGaps(items, occasion);
+  const occasionPicker = (
+    <View style={styles.occasionPicker}>
+      <Text style={styles.occasionTitle}>What is the occasion?</Text>
+      <Text style={styles.occasionHelp}>Choose a setting to tailor your outfit ideas.</Text>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.occasionOptions}
+      >
+        {OCCASIONS.map((option) => (
+          <CategoryChip
+            key={option.id}
+            label={option.label}
+            selected={occasion === option.id}
+            onPress={() => setOccasion(option.id)}
+            testID={`occasion-${option.id}`}
+          />
+        ))}
+      </ScrollView>
+    </View>
+  );
 
   if (suggestions.length === 0) {
     return (
-      <EmptyState
-        icon="sparkles-outline"
-        title="Not enough to suggest yet"
-        description={
-          gaps.length > 0
-            ? `${gaps.join('. ')}. Outfit ideas are built from the pieces in your closet.`
-            : 'You have already saved every combination we could think of. Add more items for new ideas.'
-        }
-        actionLabel="Add an item"
-        onActionPress={() => router.push('/(tabs)/add')}
-      />
+      <View style={styles.list}>
+        {occasionPicker}
+        <EmptyState
+          icon="sparkles-outline"
+          title={gaps.length > 0 ? `No ${occasionLabel.toLowerCase()} ideas yet` : 'No new ideas for this occasion'}
+          description={
+            gaps.length > 0
+              ? `${gaps.join('. ')}. Ideas are built only from your active closet items.`
+              : 'Try another occasion or add more active pieces to create new combinations.'
+          }
+          actionLabel="Add an item"
+          onActionPress={() => router.push('/(tabs)/add')}
+        />
+      </View>
     );
   }
 
   return (
     <View style={styles.list}>
+      {occasionPicker}
       <Text style={styles.explain}>
-        These ideas use only your own, non-archived items. They match categories (a top with
-        bottoms, or a dress) and pick colours that go well together.
+        These {occasionLabel.toLowerCase()} looks use your active closet, colour preferences, and
+        style preferences. A look needs a top and bottoms, or a dress with another piece.
       </Text>
       <Banner type="error" message={saveError} />
       {suggestions.map((suggestion) => (
@@ -107,5 +138,17 @@ export default function RecommendationsScreen() {
 const styles = StyleSheet.create({
   content: { gap: spacing.lg, paddingBottom: spacing.xxl },
   list: { gap: spacing.md },
+  occasionPicker: {
+    gap: spacing.sm,
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingVertical: spacing.md,
+    paddingLeft: spacing.md,
+  },
+  occasionTitle: { ...textStyles.title, color: colors.text },
+  occasionHelp: { ...textStyles.caption, color: colors.textSecondary, paddingRight: spacing.md },
+  occasionOptions: { gap: spacing.sm, paddingRight: spacing.md },
   explain: { ...textStyles.bodySmall, color: colors.textSecondary },
 });

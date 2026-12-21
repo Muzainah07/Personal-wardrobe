@@ -1,5 +1,6 @@
 import { CATEGORY_BY_SLUG } from '../../constants/categories';
 import { getColor } from '../../constants/colors';
+import { DEFAULT_OCCASION, getOccasionLabel, OCCASION_PROFILES } from './occasions';
 
 /**
  * Rule-based outfit suggestions built ONLY from the user's own, non-archived items.
@@ -21,6 +22,56 @@ const GROUP_PAIR_SCORES = {
   'earth|earth': 0.8,
   'bright|bright': 0.6,
 };
+
+const STYLE_KEYWORDS = {
+  casual: ['casual', 'everyday', 'tee', 't shirt', 'jeans', 'sneakers', 'hoodie'],
+  'smart casual': ['smart casual', 'chino', 'button down', 'loafers', 'blazer'],
+  formal: ['formal', 'suit', 'tailored', 'dress shirt', 'heels', 'gown', 'tuxedo'],
+  streetwear: ['streetwear', 'oversized', 'graphic', 'cargo', 'sneaker', 'hoodie'],
+  minimal: ['minimal', 'minimalist', 'plain', 'simple'],
+  sporty: ['sporty', 'athletic', 'running', 'jogger', 'leggings', 'sportswear'],
+  classic: ['classic', 'trench', 'loafers', 'button down', 'tailored'],
+  bohemian: ['bohemian', 'boho', 'flowy', 'fringe', 'embroidered'],
+  vintage: ['vintage', 'retro', 'corduroy'],
+  party: ['party', 'sequin', 'sequined', 'sparkle', 'metallic', 'glitter'],
+};
+
+function normalizeTag(tag) {
+  return String(tag || '').trim().toLowerCase().replace(/[-_]/g, ' ').replace(/\s+/g, ' ');
+}
+
+function itemStyles(item) {
+  const styles = new Set();
+  const storedTags = item.styleTags || item.style_tags || [];
+  if (Array.isArray(storedTags)) storedTags.forEach((tag) => styles.add(normalizeTag(tag)));
+
+  const text = ` ${[item.name, item.description].filter(Boolean).join(' ').toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
+  Object.entries(STYLE_KEYWORDS).forEach(([style, keywords]) => {
+    if (keywords.some((keyword) => text.includes(` ${keyword} `))) styles.add(style);
+  });
+  return styles;
+}
+
+function stylesForItems(items) {
+  const styles = new Set();
+  items.forEach((item) => itemStyles(item).forEach((style) => styles.add(style)));
+  return styles;
+}
+
+function styleScore(styles, preferences, profile) {
+  const favoriteStyles = new Set((preferences.styleTags || []).map(normalizeTag));
+  let score = 0;
+  styles.forEach((style) => {
+    if (profile.preferredStyles.includes(style)) score += 0.08;
+    if (profile.avoidStyles.includes(style)) score -= 0.14;
+    if (favoriteStyles.has(style)) score += 0.08;
+  });
+  return Math.max(-0.4, Math.min(0.32, score));
+}
+
+function colorPreferenceBonus(item, favoriteColors) {
+  return item.color && favoriteColors.has(normalizeTag(item.color)) ? 0.08 : 0;
+}
 
 /** How well two colour names go together, from 0 (clash) to 1 (great). */
 export function colorCompatibility(nameA, nameB) {
@@ -76,17 +127,23 @@ function jitter(key, seed) {
   return ((hash >>> 0) % 1000) / 1000 * 0.04;
 }
 
-function bestMatch(candidates, baseItems, minScore) {
+function bestMatch(candidates, baseItems, minScore, preferences, favoriteColors, profile) {
   let best = null;
   let bestScore = -1;
   candidates.forEach((candidate) => {
-    const score = meanAgainst(candidate, baseItems);
+    const colorScore = meanAgainst(candidate, baseItems);
+    if (colorScore < minScore) return;
+    const score =
+      colorScore +
+      styleScore(itemStyles(candidate), preferences, profile) +
+      colorPreferenceBonus(candidate, favoriteColors) +
+      (profile.roleWeights[roleOf(candidate)] || 0);
     if (score > bestScore) {
       best = candidate;
       bestScore = score;
     }
   });
-  return best && bestScore >= minScore ? best : null;
+  return best;
 }
 
 function describe(items, flags) {
@@ -109,6 +166,7 @@ function describe(items, flags) {
   }
   if (flags.fresh > 0) reasons.push('Uses pieces not in any saved outfit yet');
   if (flags.favoriteColor) reasons.push('Features one of your favourite colours');
+  if (flags.personalStyleMatch) reasons.push('Matches your saved style preferences');
   return reasons.slice(0, 3);
 }
 
@@ -122,22 +180,37 @@ function suggestedName(items) {
  * @param {Array} items         wardrobe items (shape from services/wardrobe mapItemRow)
  * @param {object} options
  *   outfits      saved outfits ({ itemIds }) - duplicates are skipped, unused items get a boost
- *   preferences  { favoriteColors: string[] }
+ *   preferences  { favoriteColors: string[], styleTags: string[] }
+ *   occasion     one of the ids exported by ./occasions
+ *   excludeKeys  previously displayed combination keys, for alternative suggestions
  *   limit        how many suggestions to return (default 6)
  *   seed         number; change it to get a different (deterministic) selection
  */
-export function buildSuggestions(items, { outfits = [], preferences = {}, limit = 6, seed = 0 } = {}) {
+export function buildSuggestions(
+  items,
+  {
+    outfits = [],
+    preferences = {},
+    occasion = DEFAULT_OCCASION,
+    excludeKeys = [],
+    limit = 6,
+    seed = 0,
+  } = {},
+) {
   const active = items.filter((item) => !item.isArchived);
+  const profile = OCCASION_PROFILES[occasion] || OCCASION_PROFILES[DEFAULT_OCCASION];
+  const occasionLabel = getOccasionLabel(occasion);
   const byRole = { top: [], bottom: [], dress: [], outer: [], shoes: [], bag: [], accessory: [] };
   active.forEach((item) => {
     const role = roleOf(item);
     if (role && byRole[role]) byRole[role].push(item);
   });
 
-  const savedKeys = new Set(outfits.map((outfit) => outfitKey(outfit.itemIds)));
-  const usedInOutfits = new Set(outfits.flatMap((outfit) => outfit.itemIds));
+  const savedKeys = new Set(outfits.map((outfit) => outfitKey(outfit.itemIds || [])));
+  const excludedKeys = new Set(excludeKeys);
+  const usedInOutfits = new Set(outfits.flatMap((outfit) => outfit.itemIds || []));
   const favoriteColors = new Set(
-    (preferences.favoriteColors || []).map((color) => String(color).toLowerCase()),
+    (preferences.favoriteColors || []).map(normalizeTag),
   );
 
   // 1) base looks: top + bottom, or a dress
@@ -150,7 +223,11 @@ export function buildSuggestions(items, { outfits = [], preferences = {}, limit 
   const rankedBases = bases
     .map((base) => ({
       base,
-      rank: (base.length === 1 ? 0.8 : meanPairwise(base)) + jitter(outfitKey(base.map((i) => i.id)), seed),
+      rank:
+        (base.length === 1 ? 0.8 : meanPairwise(base)) +
+        styleScore(stylesForItems(base), preferences, profile) +
+        (base[0].categorySlug === 'dresses' ? profile.dressBonus || 0 : profile.separatesBonus || 0) +
+        jitter(outfitKey(base.map((i) => i.id)), seed),
     }))
     .sort((a, b) => b.rank - a.rank)
     .slice(0, 80);
@@ -159,29 +236,40 @@ export function buildSuggestions(items, { outfits = [], preferences = {}, limit 
   const candidates = [];
   rankedBases.forEach(({ base }) => {
     const chosen = [...base];
-    const shoes = bestMatch(byRole.shoes, chosen, 0.5);
+    const shoes = bestMatch(byRole.shoes, chosen, 0.5, preferences, favoriteColors, profile);
     if (shoes) chosen.push(shoes);
-    const outer = bestMatch(byRole.outer, chosen, 0.7);
+    const outer = bestMatch(byRole.outer, chosen, 0.7, preferences, favoriteColors, profile);
     if (outer) chosen.push(outer);
-    const bag = bestMatch(byRole.bag, chosen, 0.6);
+    const bag = bestMatch(byRole.bag, chosen, 0.6, preferences, favoriteColors, profile);
     if (bag) chosen.push(bag);
-    const accessory = bestMatch(byRole.accessory, chosen, 0.6);
+    const accessory = bestMatch(byRole.accessory, chosen, 0.6, preferences, favoriteColors, profile);
     if (accessory) chosen.push(accessory);
 
     if (chosen.length < 2) return; // a dress on its own is not an outfit
+    if (profile.requiresShoes && !shoes) return;
+
+    const outfitStyles = stylesForItems(chosen);
+    const hasPreferredStyle = [...outfitStyles].some((style) => profile.preferredStyles.includes(style));
+    const hasAvoidedStyle = [...outfitStyles].some((style) => profile.avoidStyles.includes(style));
+    if (hasAvoidedStyle && !hasPreferredStyle) return;
+
     const ids = chosen.map((item) => item.id);
     const key = outfitKey(ids);
-    if (savedKeys.has(key)) return;
+    if (savedKeys.has(key) || excludedKeys.has(key)) return;
 
     const favorites = chosen.filter((item) => item.isFavorite).length;
     const fresh = chosen.filter((item) => !usedInOutfits.has(item.id)).length;
-    const favoriteColor = chosen.some((item) => item.color && favoriteColors.has(item.color.toLowerCase()));
+    const favoriteColor = chosen.some((item) => item.color && favoriteColors.has(normalizeTag(item.color)));
+    const personalStyleMatch = [...outfitStyles].some((style) =>
+      (preferences.styleTags || []).map(normalizeTag).includes(style),
+    );
     const flags = {
       hasShoes: Boolean(shoes),
       hasOuter: Boolean(outer),
       favorites,
       fresh,
       favoriteColor,
+      personalStyleMatch,
     };
 
     const score =
@@ -189,9 +277,16 @@ export function buildSuggestions(items, { outfits = [], preferences = {}, limit 
       (shoes ? 0.12 : 0) +
       (outer ? 0.05 : 0) +
       (bag || accessory ? 0.03 : 0) +
+      [...outfitStyles].reduce((total, style) => total + styleScore(new Set([style]), preferences, profile), 0) +
+      Object.keys(profile.roleWeights).reduce(
+        (total, role) => total + (chosen.some((item) => roleOf(item) === role) ? profile.roleWeights[role] : 0),
+        0,
+      ) +
+      (base[0].categorySlug === 'dresses' ? profile.dressBonus || 0 : profile.separatesBonus || 0) +
       Math.min(favorites, 2) * 0.04 +
       Math.min(fresh, 2) * 0.04 +
       (favoriteColor ? 0.05 : 0) +
+      (personalStyleMatch ? 0.08 : 0) +
       jitter(key, seed);
 
     candidates.push({
@@ -199,6 +294,8 @@ export function buildSuggestions(items, { outfits = [], preferences = {}, limit 
       itemIds: ids,
       items: chosen,
       name: suggestedName(chosen),
+      occasion,
+      occasionLabel,
       score,
       reasons: describe(chosen, flags),
     });
@@ -219,10 +316,11 @@ export function buildSuggestions(items, { outfits = [], preferences = {}, limit 
 }
 
 /** Tells the user what is missing so that suggestions become possible / better. */
-export function getWardrobeGaps(items) {
+export function getWardrobeGaps(items, occasion = DEFAULT_OCCASION) {
   const active = items.filter((item) => !item.isArchived);
   const has = (slug) => active.some((item) => item.categorySlug === slug);
   const gaps = [];
+  const profile = OCCASION_PROFILES[occasion] || OCCASION_PROFILES[DEFAULT_OCCASION];
   const hasTops = has('tops');
   const hasBottoms = has('bottoms');
   const hasDresses = has('dresses');
@@ -231,6 +329,8 @@ export function getWardrobeGaps(items) {
     if (!hasTops) gaps.push('Add a top');
     if (!hasBottoms) gaps.push('Add bottoms (or a dress)');
   }
-  if (!has('shoes')) gaps.push('Add shoes to complete looks');
+  if (!has('shoes')) {
+    gaps.push(profile.requiresShoes ? `Add shoes for ${getOccasionLabel(occasion).toLowerCase()} looks` : 'Add shoes to complete looks');
+  }
   return gaps;
 }

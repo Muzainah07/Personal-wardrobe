@@ -54,6 +54,78 @@ describe('buildSuggestions', () => {
     expect(outfitKey(['b', 'a'])).toBe(outfitKey(['a', 'b']));
   });
 
+  test('excludes combinations already shown when generating alternatives', () => {
+    const small = [
+      mk('t1', 'tops', 'White'),
+      mk('t2', 'tops', 'Blue'),
+      mk('b1', 'bottoms', 'Black'),
+    ];
+    const first = buildSuggestions(small, { limit: 1, seed: 1 });
+    const alternatives = buildSuggestions(small, {
+      excludeKeys: first.map((suggestion) => suggestion.key),
+      limit: 1,
+      seed: 2,
+    });
+
+    expect(alternatives).toHaveLength(1);
+    expect(alternatives[0].key).not.toBe(first[0].key);
+  });
+
+  test('formal occasions only suggest combinations that include shoes', () => {
+    const formalCloset = [
+      mk('shirt', 'tops', 'White', { name: 'Formal shirt' }),
+      mk('trousers', 'bottoms', 'Black', { name: 'Formal trousers' }),
+    ];
+    expect(buildSuggestions(formalCloset, { occasion: 'formal_event' })).toEqual([]);
+    expect(getWardrobeGaps(formalCloset, 'formal_event')).toContain(
+      'Add shoes for formal event looks',
+    );
+
+    const withShoes = [...formalCloset, mk('shoes', 'shoes', 'Black', { name: 'Formal shoes' })];
+    const suggestions = buildSuggestions(withShoes, { occasion: 'formal_event' });
+    expect(suggestions.length).toBeGreaterThan(0);
+    suggestions.forEach((suggestion) => expect(suggestion.itemIds).toContain('shoes'));
+    expect(suggestions[0].occasionLabel).toBe('Formal event');
+  });
+
+  test('saved style preferences improve matching recommendations', () => {
+    const closet = [
+      mk('shirt', 'tops', 'White', { name: 'Plain shirt' }),
+      mk('formal-trousers', 'bottoms', 'Black', { name: 'Formal trousers' }),
+      mk('sporty-joggers', 'bottoms', 'Black', { name: 'Sporty joggers' }),
+    ];
+    const withoutPreference = buildSuggestions(closet, {
+      occasion: 'everyday_wear',
+      limit: 1,
+      seed: 1,
+    });
+    const withPreference = buildSuggestions(closet, {
+      occasion: 'everyday_wear',
+      preferences: { styleTags: ['Formal'] },
+      limit: 1,
+      seed: 1,
+    });
+
+    expect(withoutPreference[0].itemIds).toContain('sporty-joggers');
+    expect(withPreference[0].itemIds).toContain('formal-trousers');
+    expect(withPreference[0].reasons).toContain('Matches your saved style preferences');
+  });
+
+  test('favourite colours influence which compatible pieces are selected', () => {
+    const closet = [
+      mk('red-top', 'tops', 'Red'),
+      mk('blue-top', 'tops', 'Blue'),
+      mk('bottoms', 'bottoms', 'Black'),
+    ];
+    const suggestions = buildSuggestions(closet, {
+      preferences: { favoriteColors: [' red '] },
+      limit: 1,
+      seed: 2,
+    });
+
+    expect(suggestions[0].itemIds).toContain('red-top');
+  });
+
   test('is deterministic per seed', () => {
     const a = buildSuggestions(wardrobe, { seed: 3 }).map((s) => s.key);
     const b = buildSuggestions(wardrobe, { seed: 3 }).map((s) => s.key);
