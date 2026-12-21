@@ -118,6 +118,15 @@ export default function OutfitsScreen() {
           />
         </View>
       ) : null}
+      {data ? (
+        <SecondaryButton
+          title="Plan your week"
+          variant="soft"
+          onPress={() => router.push('/planner')}
+          icon={<Ionicons name="calendar-outline" size={18} color={colors.onSecondary} />}
+          testID="outfit-planner"
+        />
+      ) : null}
 
       {body}
     </ScreenContainer>

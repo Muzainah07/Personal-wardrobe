@@ -4,6 +4,7 @@ import { base64ToArrayBuffer } from '../../src/utils/base64';
 import { toFriendlyError } from '../../src/utils/errors';
 import { applyItemFilters, availableColors, countByCategory, hasActiveFilters, EMPTY_FILTERS } from '../../src/utils/itemFilters';
 import { buildDashboardStats } from '../../src/utils/dashboard';
+import { addCalendarDays, formatDateKey, getWeekDates, parseDateKey } from '../../src/utils/calendar';
 import { mapItemRow } from '../../src/services/wardrobe';
 import { mapOutfitRow } from '../../src/services/outfits';
 
@@ -101,5 +102,31 @@ describe('dashboard', () => {
     expect(s.outfitCount).toBe(1);
     expect(s.categoryCounts.find((c) => c.slug === 'tops').count).toBe(1);
     expect(s.recentItems[0].id).toBe('1');
+  });
+});
+
+describe('calendar helpers', () => {
+  test('builds a Monday-to-Sunday week and preserves local calendar days', () => {
+    const dates = getWeekDates(parseDateKey('2026-12-23'));
+    expect(dates.map(formatDateKey)).toEqual([
+      '2026-12-21',
+      '2026-12-22',
+      '2026-12-23',
+      '2026-12-24',
+      '2026-12-25',
+      '2026-12-26',
+      '2026-12-27',
+    ]);
+  });
+
+  test('week navigation crosses month and year boundaries', () => {
+    const friday = parseDateKey('2027-01-01');
+    expect(formatDateKey(addCalendarDays(friday, -7))).toBe('2026-12-25');
+    expect(formatDateKey(addCalendarDays(friday, 7))).toBe('2027-01-08');
+  });
+
+  test('rejects invalid date keys rather than silently rolling them forward', () => {
+    expect(parseDateKey('2026-02-30')).toBeNull();
+    expect(parseDateKey('2026-12-21')).toBeInstanceOf(Date);
   });
 });

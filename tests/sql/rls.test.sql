@@ -61,11 +61,15 @@ insert into public.outfits (id, user_id, name) values ('a2222222-0000-0000-0000-
 insert into public.outfit_items (outfit_id, item_id, user_id, position) values
   ('a2222222-0000-0000-0000-000000000001', 'a1111111-0000-0000-0000-000000000001', auth.uid(), 0),
   ('a2222222-0000-0000-0000-000000000001', 'a1111111-0000-0000-0000-000000000002', auth.uid(), 1);
+insert into public.outfit_plans (user_id, outfit_id, plan_date)
+values (auth.uid(), 'a2222222-0000-0000-0000-000000000001', '2026-12-21');
 
 insert into storage.objects (bucket_id, name, owner)
 values ('wardrobe-images', 'aaaaaaaa-0000-0000-0000-000000000001/a1111111-0000-0000-0000-000000000001/photo.jpg', auth.uid());
 
 select public.test_expect_count($$select count(*)::int from public.wardrobe_items$$, 2, 'Alice sees her 2 items');
+select public.test_expect_count($$select count(*)::int from public.outfit_plans$$, 1, 'Alice sees her outfit plan');
+select public.test_expect_fail($$insert into public.outfit_plans (user_id, outfit_id, plan_date) values (auth.uid(), 'a2222222-0000-0000-0000-000000000001', '2026-12-21')$$, 'one outfit plan per user and date');
 select public.test_expect_fail($$insert into public.wardrobe_items (user_id, category_id, name) select 'bbbbbbbb-0000-0000-0000-000000000002', id, 'Sneaky' from public.categories limit 1$$, 'Alice cannot insert an item for Bob');
 select public.test_expect_fail($$insert into public.wardrobe_items (user_id, category_id, name) select auth.uid(), id, '   ' from public.categories limit 1$$, 'empty item name rejected');
 select public.test_expect_fail($$insert into public.item_images (item_id, user_id, storage_path) values ('a1111111-0000-0000-0000-000000000002', auth.uid(), 'bbbbbbbb-0000-0000-0000-000000000002/x/y.jpg')$$, 'image path must be inside the owner folder');
@@ -80,6 +84,7 @@ select set_config('request.jwt.claim.sub', 'bbbbbbbb-0000-0000-0000-000000000002
 select public.test_expect_count($$select count(*)::int from public.wardrobe_items$$, 0, 'Bob sees none of Alice items');
 select public.test_expect_count($$select count(*)::int from public.item_images$$, 0, 'Bob sees none of Alice images');
 select public.test_expect_count($$select count(*)::int from public.outfits$$, 0, 'Bob sees none of Alice outfits');
+select public.test_expect_count($$select count(*)::int from public.outfit_plans$$, 0, 'Bob sees none of Alice outfit plans');
 select public.test_expect_count($$select count(*)::int from public.outfit_items$$, 0, 'Bob sees none of Alice outfit items');
 select public.test_expect_count($$select count(*)::int from public.profiles$$, 1, 'Bob sees only his own profile');
 select public.test_expect_count($$select count(*)::int from public.user_preferences$$, 1, 'Bob sees only his own preferences');
@@ -90,6 +95,8 @@ select public.test_expect_rows($$delete from public.wardrobe_items$$, 0, 'Bob ca
 select public.test_expect_rows($$update public.profiles set display_name = 'hacked' where id = 'aaaaaaaa-0000-0000-0000-000000000001'$$, 0, 'Bob cannot update Alice profile');
 select public.test_expect_rows($$delete from storage.objects$$, 0, 'Bob cannot delete Alice files');
 select public.test_expect_rows($$update public.outfits set name = 'hacked' where id = 'a2222222-0000-0000-0000-000000000001'$$, 0, 'Bob cannot rename Alice outfit');
+select public.test_expect_rows($$update public.outfit_plans set plan_date = '2026-12-22'$$, 0, 'Bob cannot change Alice outfit plans');
+select public.test_expect_fail($$insert into public.outfit_plans (user_id, outfit_id, plan_date) values ('aaaaaaaa-0000-0000-0000-000000000001', 'a2222222-0000-0000-0000-000000000001', '2026-12-22')$$, 'Bob cannot insert a plan for Alice');
 
 insert into public.outfits (id, user_id, name) values ('b2222222-0000-0000-0000-000000000001', auth.uid(), 'Bobs outfit');
 select public.test_expect_fail($$insert into public.outfit_items (outfit_id, item_id, user_id) values ('b2222222-0000-0000-0000-000000000001', 'a1111111-0000-0000-0000-000000000001', auth.uid())$$, 'Bob cannot put Alice item into his outfit');
@@ -102,6 +109,7 @@ select set_config('request.jwt.claim.sub', '', false);
 select public.test_expect_fail($$select * from public.wardrobe_items$$, 'anonymous cannot read items');
 select public.test_expect_fail($$select * from public.profiles$$, 'anonymous cannot read profiles');
 select public.test_expect_fail($$select * from public.categories$$, 'anonymous cannot read categories');
+select public.test_expect_fail($$select * from public.outfit_plans$$, 'anonymous cannot read outfit plans');
 
 -- ---------------------------------------------------------------- Alice again: data intact + cascades
 reset role;
@@ -116,6 +124,7 @@ select public.test_expect_count($$select count(*)::int from public.item_images$$
 select public.test_expect_count($$select count(*)::int from public.outfit_items$$, 1, 'deleting an item removes it from outfits');
 delete from public.outfits where id = 'a2222222-0000-0000-0000-000000000001';
 select public.test_expect_count($$select count(*)::int from public.outfit_items$$, 0, 'deleting an outfit deletes its outfit_items');
+select public.test_expect_count($$select count(*)::int from public.outfit_plans$$, 0, 'deleting an outfit deletes its plans');
 
 reset role;
 select public.test_expect_count($$select count(*)::int from storage.buckets where id = 'wardrobe-images' and public = false$$, 1, 'wardrobe-images bucket exists and is private');

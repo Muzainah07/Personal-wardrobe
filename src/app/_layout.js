@@ -51,6 +51,7 @@ function RootNavigator() {
           <Stack.Screen name="outfit/new" />
           <Stack.Screen name="outfit/[id]" />
           <Stack.Screen name="outfit/edit/[id]" />
+          <Stack.Screen name="planner" />
           <Stack.Screen name="recommendations" />
           <Stack.Screen name="profile-edit" />
           <Stack.Screen name="preferences" />

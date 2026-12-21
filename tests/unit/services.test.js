@@ -11,6 +11,7 @@ jest.mock('../../src/config/env', () => ({
 
 const { getSupabase } = require('../../src/services/supabase');
 const outfits = require('../../src/services/outfits');
+const outfitPlans = require('../../src/services/outfitPlans');
 const wardrobe = require('../../src/services/wardrobe');
 const images = require('../../src/services/itemImages');
 
@@ -24,7 +25,7 @@ function fakeClient(results = {}) {
       calls.push({ table, name, args });
       return builder;
     };
-    ['select', 'insert', 'update', 'upsert', 'delete', 'eq', 'in', 'order', 'limit'].forEach((n) => {
+    ['select', 'insert', 'update', 'upsert', 'delete', 'eq', 'in', 'order', 'limit', 'gte', 'lte'].forEach((n) => {
       builder[n] = record(n);
     });
     const resolve = () => {
@@ -87,6 +88,102 @@ describe('outfit service', () => {
     expect(names.indexOf('upsert')).toBeLessThan(names.indexOf('delete'));
     const del = f.calls.find((c) => c.table === 'outfit_items' && c.name === 'in');
     expect(del.args).toEqual(['item_id', ['z']]);
+  });
+});
+
+describe('outfit planning service', () => {
+  test('assigns a date to an outfit and scopes the row to its owner', async () => {
+    const row = {
+      id: 'p1',
+      user_id: 'u1',
+      outfit_id: 'o1',
+      plan_date: '2026-12-21',
+      created_at: 'created',
+      updated_at: 'updated',
+    };
+    const f = fakeClient({ outfit_plans: [{ data: row, error: null }] });
+    getSupabase.mockReturnValue(f.client);
+
+    await expect(outfitPlans.assignOutfitToDate('u1', 'o1', '2026-12-21')).resolves.toEqual({
+      id: 'p1',
+      userId: 'u1',
+      outfitId: 'o1',
+      planDate: '2026-12-21',
+      createdAt: 'created',
+      updatedAt: 'updated',
+    });
+    expect(f.calls.find((call) => call.name === 'upsert')).toMatchObject({
+      table: 'outfit_plans',
+      args: [
+        { user_id: 'u1', outfit_id: 'o1', plan_date: '2026-12-21' },
+        { onConflict: 'user_id,plan_date' },
+      ],
+    });
+  });
+
+  test('changing a date replaces its existing plan instead of duplicating the date', async () => {
+    const plan = (id, outfitId) => ({
+      id,
+      user_id: 'u1',
+      outfit_id: outfitId,
+      plan_date: '2026-12-21',
+    });
+    const f = fakeClient({
+      outfit_plans: [
+        { data: plan('p1', 'o1'), error: null },
+        { data: plan('p1', 'o2'), error: null },
+      ],
+    });
+    getSupabase.mockReturnValue(f.client);
+
+    await outfitPlans.assignOutfitToDate('u1', 'o1', '2026-12-21');
+    const edited = await outfitPlans.assignOutfitToDate('u1', 'o2', '2026-12-21');
+
+    expect(edited).toMatchObject({ id: 'p1', outfitId: 'o2', planDate: '2026-12-21' });
+    expect(f.calls.filter((call) => call.name === 'upsert')).toHaveLength(2);
+    expect(f.calls.filter((call) => call.name === 'upsert').every(
+      (call) => call.args[1].onConflict === 'user_id,plan_date',
+    )).toBe(true);
+  });
+
+  test('lists only the requested user and date range', async () => {
+    const f = fakeClient({
+      outfit_plans: [{ data: [{ id: 'p1', user_id: 'u1', outfit_id: 'o1', plan_date: '2026-12-21' }], error: null }],
+    });
+    getSupabase.mockReturnValue(f.client);
+
+    const plans = await outfitPlans.listOutfitPlans('u1', {
+      startDate: '2026-12-21',
+      endDate: '2026-12-27',
+    });
+
+    expect(plans).toMatchObject([{ userId: 'u1', outfitId: 'o1', planDate: '2026-12-21' }]);
+    expect(f.calls).toEqual(expect.arrayContaining([
+      { table: 'outfit_plans', name: 'eq', args: ['user_id', 'u1'] },
+      { table: 'outfit_plans', name: 'gte', args: ['plan_date', '2026-12-21'] },
+      { table: 'outfit_plans', name: 'lte', args: ['plan_date', '2026-12-27'] },
+    ]));
+  });
+
+  test('removes a plan only for the specified user and date', async () => {
+    const f = fakeClient();
+    getSupabase.mockReturnValue(f.client);
+
+    await outfitPlans.removeOutfitPlan('u1', '2026-12-21');
+
+    expect(f.calls.filter((call) => call.name === 'eq')).toEqual([
+      { table: 'outfit_plans', name: 'eq', args: ['user_id', 'u1'] },
+      { table: 'outfit_plans', name: 'eq', args: ['plan_date', '2026-12-21'] },
+    ]);
+  });
+
+  test('rejects invalid dates before making a database request', async () => {
+    const f = fakeClient();
+    getSupabase.mockReturnValue(f.client);
+
+    await expect(outfitPlans.assignOutfitToDate('u1', 'o1', '2026-02-30'))
+      .rejects.toThrow(/valid date/);
+    expect(f.calls).toHaveLength(0);
   });
 });
 
