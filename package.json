@@ -1,0 +1,45 @@
+{
+  "name": "personalwardrobe",
+  "version": "1.0.0",
+  "main": "expo-router/entry",
+  "dependencies": {
+    "@expo/vector-icons": "^15.0.2",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "@supabase/supabase-js": "^2.120.1",
+    "expo": "~57.0.34",
+    "expo-constants": "~57.0.25",
+    "expo-image-manipulator": "~57.0.23",
+    "expo-image-picker": "~57.0.22",
+    "expo-linking": "~57.0.14",
+    "expo-router": "~57.0.32",
+    "expo-status-bar": "~57.0.1",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-native": "0.86.3",
+    "react-native-safe-area-context": "~5.7.0",
+    "react-native-screens": "~4.26.0",
+    "react-native-url-polyfill": "^4.0.0",
+    "react-native-web": "^0.21.2"
+  },
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "web": "expo start --web",
+    "test": "jest",
+    "test:sql": "bash tests/sql/run.sh",
+    "export:web": "expo export --platform web"
+  },
+  "private": true,
+  "devDependencies": {
+    "@react-native/jest-preset": "^0.86.3",
+    "jest": "^29.7.0",
+    "jest-expo": "~57.0.6"
+  },
+  "jest": {
+    "preset": "jest-expo",
+    "testMatch": [
+      "<rootDir>/tests/unit/**/*.test.js"
+    ]
+  }
+}
