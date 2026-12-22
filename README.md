@@ -10,6 +10,17 @@ Managing clothes and deciding what to wear can become difficult when your wardro
 
 The application focuses on making everyday wardrobe management simple, organized, and enjoyable.
 
+
+# Personal Wardrobe
+
+A mobile application to organize your wardrobe, manage clothing items, and plan outfits.
+
+## Download the App
+
+- **Android:** [Download APK] https://github.com/Muzainah07/Personal-wardrobe/releases/download/v1.0.0/application-e22b08fd-0fd6-40c4-8add-1122c95cf3eb.apk
+Download the APK, open it on your Android device, and follow the installation instructions.
+- **iOS:** Coming soon.
+
 ## Features
 
 ### Digital Closet
