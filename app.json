@@ -22,7 +22,10 @@
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
+      },
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -36,7 +39,20 @@
           "photosPermission": "Personal Wardrobe needs access to your photos so you can add pictures of your clothes.",
           "cameraPermission": "Personal Wardrobe uses the camera so you can take pictures of your clothes."
         }
-      ]
-    ]
+      ],
+      "expo-font",
+      "expo-status-bar"
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "a2fac0a4-a4b0-40b0-8371-eb2d9ae6f0d4"
+      }
+    },
+    "owner": "muzainahfaisal"
   }
 }
