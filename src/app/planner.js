@@ -14,6 +14,7 @@ import {
 import { useAuth } from '../features/auth/AuthContext';
 import { useScreenData } from '../hooks/useScreenData';
 import { listOutfitPlans, assignOutfitToDate, removeOutfitPlan } from '../services/outfitPlans';
+import { listOutfitWears, recordOutfitWear } from '../services/outfitWears';
 import { listOutfits } from '../services/outfits';
 import { listItems } from '../services/wardrobe';
 import { colors, componentRadii, radii, shadows, spacing, textStyles } from '../theme';
@@ -69,12 +70,13 @@ export default function OutfitPlannerScreen() {
   const [feedback, setFeedback] = useState(null);
 
   const { data, loading, error, reload } = useScreenData(async () => {
-    const [plans, outfits, items] = await Promise.all([
+    const [plans, outfits, items, wears] = await Promise.all([
       listOutfitPlans(userId),
       listOutfits(userId),
       listItems(userId),
+      listOutfitWears(userId),
     ]);
-    return { plans, outfits, items };
+    return { plans, outfits, items, wears };
   }, [userId]);
 
   const weekDates = useMemo(() => getWeekDates(parseDateKey(selectedDate)), [selectedDate]);
@@ -94,6 +96,10 @@ export default function OutfitPlannerScreen() {
   const today = formatDateKey(new Date());
   const selectedPlan = plansByDate[selectedDate];
   const selectedOutfit = selectedPlan ? outfitsById[selectedPlan.outfitId] : null;
+  const alreadyMarkedWorn = Boolean(
+    selectedOutfit &&
+    data?.wears.some((wear) => wear.outfitId === selectedOutfit.id && wear.wornOn === selectedDate),
+  );
   const weekStart = weekDates[0];
   const weekEnd = weekDates[6];
   const weekLabel =
@@ -166,6 +172,22 @@ export default function OutfitPlannerScreen() {
       await reload();
     } catch (removeError) {
       setActionError(toFriendlyError(removeError, 'Could not remove this outfit plan.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const markAsWorn = async () => {
+    if (!selectedOutfit || busy || selectedDate > today || alreadyMarkedWorn) return;
+    setBusy(true);
+    setActionError(null);
+    setFeedback(null);
+    try {
+      await recordOutfitWear(userId, selectedOutfit.id, selectedDate);
+      setFeedback('This outfit was marked as worn.');
+      await reload();
+    } catch (wearError) {
+      setActionError(toFriendlyError(wearError, 'Could not record this outfit as worn.'));
     } finally {
       setBusy(false);
     }
@@ -305,6 +327,21 @@ export default function OutfitPlannerScreen() {
               </Pressable>
             </View>
             <View style={styles.planActions}>
+              {selectedDate <= today ? (
+                <SecondaryButton
+                  title={alreadyMarkedWorn ? 'Marked as worn' : 'Mark as worn'}
+                  variant={alreadyMarkedWorn ? 'soft' : 'outlined'}
+                  icon={
+                    <Ionicons
+                      name={alreadyMarkedWorn ? 'checkmark-circle-outline' : 'checkmark-circle'}
+                      size={18}
+                      color={alreadyMarkedWorn ? colors.onSecondary : colors.primary}
+                    />
+                  }
+                  onPress={markAsWorn}
+                  disabled={busy || alreadyMarkedWorn}
+                />
+              ) : null}
               <SecondaryButton
                 title={showPicker ? 'Close outfit list' : 'Change outfit'}
                 variant="soft"

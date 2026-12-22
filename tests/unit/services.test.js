@@ -12,8 +12,10 @@ jest.mock('../../src/config/env', () => ({
 const { getSupabase } = require('../../src/services/supabase');
 const outfits = require('../../src/services/outfits');
 const outfitPlans = require('../../src/services/outfitPlans');
+const outfitWears = require('../../src/services/outfitWears');
 const wardrobe = require('../../src/services/wardrobe');
 const images = require('../../src/services/itemImages');
+const { addCalendarDays, formatDateKey } = require('../../src/utils/calendar');
 
 /** Chainable fake: records calls, resolves to the queued result for the table. */
 function fakeClient(results = {}) {
@@ -25,7 +27,7 @@ function fakeClient(results = {}) {
       calls.push({ table, name, args });
       return builder;
     };
-    ['select', 'insert', 'update', 'upsert', 'delete', 'eq', 'in', 'order', 'limit', 'gte', 'lte'].forEach((n) => {
+    ['select', 'insert', 'update', 'upsert', 'delete', 'eq', 'in', 'order', 'limit', 'gte', 'lte', 'range'].forEach((n) => {
       builder[n] = record(n);
     });
     const resolve = () => {
@@ -184,6 +186,70 @@ describe('outfit planning service', () => {
     await expect(outfitPlans.assignOutfitToDate('u1', 'o1', '2026-02-30'))
       .rejects.toThrow(/valid date/);
     expect(f.calls).toHaveLength(0);
+  });
+});
+
+describe('outfit wear service', () => {
+  test('records each saved outfit item once for the selected date', async () => {
+    const wornOn = formatDateKey(new Date());
+    const f = fakeClient({
+      outfit_items: [{ data: [{ item_id: 'i1' }, { item_id: 'i2' }], error: null }],
+      outfit_wears: [{ data: null, error: null }],
+    });
+    getSupabase.mockReturnValue(f.client);
+
+    await expect(outfitWears.recordOutfitWear('u1', 'o1', wornOn)).resolves.toEqual({
+      outfitId: 'o1',
+      wornOn,
+      itemCount: 2,
+    });
+    const insert = f.calls.find((call) => call.table === 'outfit_wears' && call.name === 'upsert');
+    expect(insert.args[0]).toEqual([
+      { user_id: 'u1', outfit_id: 'o1', item_id: 'i1', worn_on: wornOn },
+      { user_id: 'u1', outfit_id: 'o1', item_id: 'i2', worn_on: wornOn },
+    ]);
+    expect(insert.args[1]).toEqual({
+      onConflict: 'user_id,outfit_id,item_id,worn_on',
+      ignoreDuplicates: true,
+    });
+    expect(f.calls).toContainEqual({ table: 'outfit_items', name: 'eq', args: ['user_id', 'u1'] });
+  });
+
+  test('lists wear rows only for the authenticated user', async () => {
+    const f = fakeClient({
+      outfit_wears: [{
+        data: [{ user_id: 'u1', outfit_id: 'o1', item_id: 'i1', worn_on: '2026-12-20' }],
+        error: null,
+      }],
+    });
+    getSupabase.mockReturnValue(f.client);
+
+    const rows = await outfitWears.listOutfitWears('u1');
+
+    expect(rows).toMatchObject([{ userId: 'u1', outfitId: 'o1', itemId: 'i1', wornOn: '2026-12-20' }]);
+    expect(f.calls).toContainEqual({ table: 'outfit_wears', name: 'eq', args: ['user_id', 'u1'] });
+    expect(f.calls).toContainEqual({ table: 'outfit_wears', name: 'range', args: [0, 999] });
+  });
+
+  test('rejects future and invalid wear dates before querying Supabase', async () => {
+    const f = fakeClient();
+    getSupabase.mockReturnValue(f.client);
+    const tomorrow = formatDateKey(addCalendarDays(new Date(), 1));
+
+    await expect(outfitWears.recordOutfitWear('u1', 'o1', tomorrow))
+      .rejects.toThrow(/today or on a past date/);
+    await expect(outfitWears.recordOutfitWear('u1', 'o1', '2026-02-30'))
+      .rejects.toThrow(/valid date/);
+    expect(f.calls).toHaveLength(0);
+  });
+
+  test('does not create a wear log for an outfit with no visible items', async () => {
+    const f = fakeClient({ outfit_items: [{ data: [], error: null }] });
+    getSupabase.mockReturnValue(f.client);
+
+    await expect(outfitWears.recordOutfitWear('u1', 'empty', formatDateKey(new Date())))
+      .rejects.toThrow(/no items/);
+    expect(f.calls.some((call) => call.table === 'outfit_wears')).toBe(false);
   });
 });
 

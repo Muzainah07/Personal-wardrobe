@@ -7,6 +7,7 @@ import { buildDashboardStats } from '../../src/utils/dashboard';
 import { addCalendarDays, formatDateKey, getWeekDates, parseDateKey } from '../../src/utils/calendar';
 import { mapItemRow } from '../../src/services/wardrobe';
 import { mapOutfitRow } from '../../src/services/outfits';
+import { buildWardrobeAnalytics } from '../../src/utils/wardrobeAnalytics';
 
 const jwt = (payload) =>
   `h.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.s`;
@@ -102,6 +103,102 @@ describe('dashboard', () => {
     expect(s.outfitCount).toBe(1);
     expect(s.categoryCounts.find((c) => c.slug === 'tops').count).toBe(1);
     expect(s.recentItems[0].id).toBe('1');
+  });
+});
+
+describe('wardrobe analytics', () => {
+  test('handles an empty wardrobe without inventing wear insights', () => {
+    const analytics = buildWardrobeAnalytics({
+      items: [],
+      outfits: [],
+      plans: [],
+      wears: [],
+      today: '2026-12-22',
+    });
+
+    expect(analytics).toMatchObject({
+      totalClothingItems: 0,
+      activeItemCount: 0,
+      archivedItemCount: 0,
+      savedOutfitCount: 0,
+      plannedOutfitCount: 0,
+      favoriteCount: 0,
+      hasWearData: false,
+      wearEventCount: 0,
+      mostWornItems: [],
+      leastWornItems: [],
+      mostWornColors: [],
+      mostWornOutfits: [],
+      notLoggedRecently: [],
+    });
+    expect(analytics.categoryCounts.every((category) => category.count === 0)).toBe(true);
+  });
+
+  test('reports item, category, outfit, plan and favorite counts separately', () => {
+    const analytics = buildWardrobeAnalytics({
+      items,
+      outfits: [{ id: 'o1', name: 'Casual' }],
+      plans: [{ id: 'p1' }, { id: 'p2' }],
+      wears: [],
+      today: '2026-12-22',
+    });
+
+    expect(analytics).toMatchObject({
+      totalClothingItems: 3,
+      activeItemCount: 2,
+      archivedItemCount: 1,
+      savedOutfitCount: 1,
+      plannedOutfitCount: 2,
+      favoriteCount: 1,
+      hasWearData: false,
+    });
+    expect(analytics.categoryCounts.find((category) => category.slug === 'tops').count).toBe(1);
+    expect(analytics.categoryCounts.find((category) => category.slug === 'bottoms').count).toBe(1);
+  });
+
+  test('derives wear insights only from recorded wear rows and excludes archived items', () => {
+    const additionalItem = mapItemRow(row({
+      id: '4',
+      name: 'Green hat',
+      cat: 'accessories',
+      color: 'Green',
+      at: '2026-01-04',
+    }));
+    const analytics = buildWardrobeAnalytics({
+      items: [...items, additionalItem],
+      outfits: [{ id: 'o1', name: 'Casual' }],
+      plans: [{ id: 'planned-only' }],
+      wears: [
+        { outfitId: 'o1', itemId: '1', wornOn: '2026-12-01' },
+        { outfitId: 'o1', itemId: '2', wornOn: '2026-10-01' },
+        { outfitId: 'o1', itemId: '1', wornOn: '2026-12-10' },
+      ],
+      today: '2026-12-22',
+    });
+
+    expect(analytics.hasWearData).toBe(true);
+    expect(analytics.wearEventCount).toBe(3);
+    expect(analytics.mostWornItems[0]).toMatchObject({ id: '1', wearCount: 2 });
+    expect(analytics.leastWornItems[0]).toMatchObject({ id: '4', wearCount: 0 });
+    expect(analytics.mostWornColors[0]).toEqual({ color: 'Blue', count: 2 });
+    expect(analytics.mostWornOutfits).toEqual([{ outfit: { id: 'o1', name: 'Casual' }, wearCount: 3 }]);
+    expect(analytics.notLoggedRecently.map((item) => item.id)).toEqual(['2', '4']);
+    expect(analytics.mostWornItems.some((item) => item.id === '3')).toBe(false);
+  });
+
+  test('planned outfits do not count as actual wears when history is missing', () => {
+    const analytics = buildWardrobeAnalytics({
+      items,
+      outfits: [{ id: 'o1', name: 'Casual' }],
+      plans: [{ outfitId: 'o1', planDate: '2026-12-21' }],
+      wears: [],
+      today: '2026-12-22',
+    });
+
+    expect(analytics.plannedOutfitCount).toBe(1);
+    expect(analytics.hasWearData).toBe(false);
+    expect(analytics.mostWornOutfits).toEqual([]);
+    expect(analytics.notLoggedRecently).toEqual([]);
   });
 });
 
