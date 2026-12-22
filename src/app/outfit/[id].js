@@ -17,7 +17,7 @@ import { useAuth } from '../../features/auth/AuthContext';
 import { useScreenData } from '../../hooks/useScreenData';
 import { deleteOutfit, getOutfit } from '../../services/outfits';
 import { listItems } from '../../services/wardrobe';
-import { colors, spacing, textStyles } from '../../theme';
+import { colors, componentRadii, radii, spacing, textStyles } from '../../theme';
 import { confirmAction } from '../../utils/confirm';
 import { toFriendlyError } from '../../utils/errors';
 import { formatDate, pluralize } from '../../utils/format';
@@ -169,7 +169,7 @@ const styles = StyleSheet.create({
   titleBlock: { flex: 1, gap: spacing.xs },
   name: { ...textStyles.h1, color: colors.primary },
   meta: { ...textStyles.bodySmall, color: colors.textSecondary },
-  notes: { backgroundColor: colors.surfaceMuted, borderRadius: 12, padding: spacing.md },
+  notes: { backgroundColor: colors.surfaceMuted, borderRadius: radii.md, padding: spacing.md },
   notesText: { ...textStyles.body, color: colors.text },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   cell: { width: '47.5%' },
